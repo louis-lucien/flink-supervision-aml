@@ -1,0 +1,164 @@
+name: flink-supervision
+
+x-flink: &flink
+  image: flink-supervision-flink:1.0
+  volumes:
+    - checkpoints:/opt/flink/checkpoints
+    - savepoints:/opt/flink/savepoints
+
+services:
+  kafka:
+    image: apache/kafka:3.8.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller          # mode KRaft : pas de ZooKeeper
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:39092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:39092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1   # transactions Kafka : exactly-once de Flink
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_HEAP_OPTS: "-Xmx384m -Xms384m"
+      KAFKA_LOG_RETENTION_HOURS: 2          # démo sur poste local : on garde 2 h de messages
+      KAFKA_LOG_SEGMENT_BYTES: 52428800
+    ports:
+      - "39092:39092"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  kafka-init:
+    image: apache/kafka:3.8.0
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        for t in transactions transactions-propres alertes; do
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic $$t --partitions 3 --replication-factor 1;
+        done && /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list
+    restart: "no"
+
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "64mb"]
+    ports:
+      - "6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 20
+
+  redis-init:
+    image: redis:7.4-alpine
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./redis/seed.redis:/seed.redis:ro
+    entrypoint: ["/bin/sh", "-c", "redis-cli -h redis < /seed.redis && echo Référentiels chargés"]
+    restart: "no"
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: supervision
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5434:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d supervision"]
+      interval: 3s
+      retries: 20
+
+  jobmanager:
+    <<: *flink
+    build:                   # seul service qui construit l'image Flink ; les autres la réutilisent
+      context: .
+      dockerfile: flink/Dockerfile
+    command: jobmanager
+    ports:
+      - "8081:8081"          # interface web Flink
+    environment:
+      FLINK_PROPERTIES: |
+        jobmanager.rpc.address: jobmanager
+        jobmanager.memory.process.size: 768m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8081/overview > /dev/null"]
+      interval: 5s
+      retries: 30
+
+  taskmanager:
+    <<: *flink
+    command: taskmanager
+    depends_on:
+      jobmanager:
+        condition: service_healthy
+    environment:
+      FLINK_PROPERTIES: |
+        jobmanager.rpc.address: jobmanager
+        taskmanager.numberOfTaskSlots: 6
+        taskmanager.memory.process.size: 1536m
+    restart: unless-stopped
+
+  sql-submit:
+    <<: *flink
+    command: ["bash", "/opt/submit.sh"]
+    volumes:
+      - ./flink/sql:/opt/sql:ro      # les requêtes SQL se modifient sans reconstruire l'image
+    depends_on:
+      jobmanager:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      redis-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    environment:
+      FLINK_PROPERTIES: |
+        jobmanager.rpc.address: jobmanager
+        rest.address: jobmanager
+        rest.port: 8081
+    restart: "no"
+
+  producer:
+    build: ./producer
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      KAFKA_TOPIC: transactions
+      REDIS_HOST: redis
+      RATE: "8"
+      SCENARIO_EVERY: "12"
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Tests de bout en bout : docker compose --profile test run --rm tests python e2e_check.py
+  tests:
+    build: ./tests
+    profiles: ["test"]
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      PG_DSN: postgresql://postgres:postgres@postgres:5432/supervision
+      REDIS_HOST: redis
+      FLINK_REST: http://jobmanager:8081
+
+volumes:
+  checkpoints:
+  savepoints:
+  pgdata:

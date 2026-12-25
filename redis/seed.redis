@@ -1,0 +1,8 @@
+HSET pays:KP niveau ELEVE libelle "Corée du Nord"
+HSET pays:IR niveau ELEVE libelle "Iran"
+HSET pays:MM niveau ELEVE libelle "Myanmar"
+HSET pays:ML niveau MOYEN libelle "Mali"
+HSET pays:GN niveau MOYEN libelle "Guinée"
+HSET "sanction:ALPHA ECRAN HOLDING" liste "Liste de sanctions fictive A" motif "Société écran"
+HSET "sanction:NOVA SHADOW TRADING" liste "Liste de sanctions fictive A" motif "Financement illicite"
+HSET "sanction:DELTA OFFSHORE SERVICES" liste "Liste de sanctions fictive B" motif "Blanchiment"
