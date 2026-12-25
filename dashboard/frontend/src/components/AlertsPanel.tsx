@@ -30,7 +30,10 @@ export function AlertsPanel({ alerts, totalOpen, operator, onAcknowledge }: Prop
   return (
     <div className="alerts">
       <div className="alerts-head">
-        <h2>Alertes Flink <span className="muted">· {openCount} ouverte(s), les 100 plus prioritaires affichées</span></h2>
+        <div>
+          <h2 className="queue-title">File des alertes</h2>
+          <div className="muted small">{openCount} ouverte(s) · triées par gravité · 100 premières affichées</div>
+        </div>
         <div className="segmented" role="tablist">
           {(["OUVERTE", "ACQUITTEE", "TOUTES"] as Filter[]).map((f) => (
             <button key={f} className={filter === f ? "active" : ""} onClick={() => setFilter(f)}>
@@ -40,7 +43,7 @@ export function AlertsPanel({ alerts, totalOpen, operator, onAcknowledge }: Prop
         </div>
       </div>
       {!operator.trim() && openCount > 0 && (
-        <p className="hint">Saisissez votre nom en haut à droite pour acquitter une alerte.</p>
+        <p className="hint">Saisissez votre nom (champ « Analyste » en haut) pour acquitter une alerte.</p>
       )}
       <ul className="alert-list">
         {list.length === 0 && <li className="empty">Aucune alerte dans cette vue.</li>}

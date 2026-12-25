@@ -46,6 +46,55 @@ export const RULE_TECHNIQUE: Record<string, string> = {
   PLAFOND_KYC: "lookup Redis",
 };
 
+/** Gravité de chaque règle (définie dans 02_detection.sql). */
+export const RULE_SEVERITY: Record<string, Severity> = {
+  MONTANT_ELEVE: "MAJEURE",
+  FRACTIONNEMENT: "CRITIQUE",
+  RAFALE: "MAJEURE",
+  TEST_PUIS_GROS: "CRITIQUE",
+  PAYS_A_RISQUE: "MAJEURE",
+  LISTE_SANCTIONS: "CRITIQUE",
+  PLAFOND_KYC: "MINEURE",
+};
+
+export const SEVERITY_COLOR: Record<Severity, string> = {
+  CRITIQUE: "var(--critique)",
+  MAJEURE: "var(--majeure)",
+  MINEURE: "var(--mineure)",
+};
+
+/** Pays : nom et niveau de risque (référentiel Redis « pays: » du projet). */
+export const COUNTRIES: Record<string, { name: string; risk?: "ELEVE" | "MOYEN" }> = {
+  SN: { name: "Sénégal" },
+  CI: { name: "Côte d'Ivoire" },
+  ML: { name: "Mali", risk: "MOYEN" },
+  GN: { name: "Guinée", risk: "MOYEN" },
+  BF: { name: "Burkina Faso" },
+  GM: { name: "Gambie" },
+  MR: { name: "Mauritanie" },
+  BJ: { name: "Bénin" },
+  TG: { name: "Togo" },
+  NE: { name: "Niger" },
+  GW: { name: "Guinée-Bissau" },
+  FR: { name: "France" },
+  KP: { name: "Corée du Nord", risk: "ELEVE" },
+  IR: { name: "Iran", risk: "ELEVE" },
+  MM: { name: "Myanmar", risk: "ELEVE" },
+};
+
+export function fmtAgo(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m} min`;
+  return `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+
+export const fmtCompactAmount = (n: number) =>
+  n >= 1e9 ? `${(n / 1e9).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Md F CFA`
+  : n >= 1e6 ? `${(n / 1e6).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} M F CFA`
+  : `${numberFormat.format(n)} F CFA`;
+
 export const JOB_LABELS: Record<string, string> = {
   "aml-01-ingestion": "Job 1 · Ingestion",
   "aml-02-detection": "Job 2 · Détection",

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import type {
-  Alert, Bucket, Connection, KpiRow, LogEntry, ServerMessage, ServerStatus, Transaction,
+  Alert, Bucket, Connection, Corridor, KpiRow, LogEntry, ServerMessage, ServerStatus, Transaction,
 } from "./types";
 
 const MAX_TX = 100;            // transactions gardées pour le tableau
@@ -10,6 +10,7 @@ const WINDOW_S = 120;          // largeur du graphique (secondes)
 const FLUSH_MS = 500;          // les messages sont appliqués par lots, 2 fois par seconde
 const WATCHDOG_MS = 10_000;    // sans message pendant 10 s, la connexion est considérée morte
 const MAX_BACKOFF_MS = 15_000;
+const CORRIDOR_TX = 3000;      // opérations prises en compte pour les corridors (~6 min à 8 op/s)
 
 /**
  * Chargement initial par REST, puis flux WebSocket.
@@ -26,6 +27,8 @@ export function useRealtime() {
   const [buckets, setBuckets] = useState<Bucket[]>([]);
   const [connection, setConnection] = useState<Connection>({ state: "connexion", attempt: 0, nextRetryAt: null });
   const [log, setLog] = useState<LogEntry[]>([]);
+  const [corridors, setCorridors] = useState<Corridor[]>([]);
+  const corridorRef = useRef<{ to: string; amount: number }[]>([]);
 
   const lastSeqRef = useRef(0);
   // Le graphique se cale sur l'heure du serveur, pas sur celle du poste (leçon du décalage d'horloge).
@@ -61,6 +64,19 @@ export function useRealtime() {
     const countTx = (tx: Transaction) => {
       const second = Math.floor(Date.parse(tx.ts) / 1000);
       opsRef.current.set(second, (opsRef.current.get(second) ?? 0) + 1);
+      corridorRef.current.push({ to: tx.country_to, amount: tx.amount });
+      if (corridorRef.current.length > CORRIDOR_TX * 1.2) corridorRef.current = corridorRef.current.slice(-CORRIDOR_TX);
+    };
+
+    const computeCorridors = () => {
+      const byCountry = new Map<string, Corridor>();
+      for (const { to, amount } of corridorRef.current.slice(-CORRIDOR_TX)) {
+        const c = byCountry.get(to) ?? { to, n: 0, volume: 0 };
+        c.n += 1;
+        c.volume += amount;
+        byCountry.set(to, c);
+      }
+      setCorridors([...byCountry.values()].sort((a, b) => b.n - a.n));
     };
 
     const flush = () => {
@@ -83,7 +99,10 @@ export function useRealtime() {
           setKpi(m.data);
         }
       }
-      if (newTx.length) setTransactions((prev) => [...newTx.reverse(), ...prev].slice(0, MAX_TX));
+      if (newTx.length) {
+        setTransactions((prev) => [...newTx.reverse(), ...prev].slice(0, MAX_TX));
+        computeCorridors();
+      }
       if (alertUpdates.length) {
         setAlerts((prev) => {
           const next = new Map(prev);
@@ -182,6 +201,7 @@ export function useRealtime() {
         const [txs, , kpiRows] = await Promise.all([api.latestTransactions(HISTORY_TX), reloadAlerts(), api.kpi()]);
         if (disposed) return;
         txs.forEach(countTx);
+        computeCorridors();
         setTransactions(txs.slice(-MAX_TX).reverse());
         lastSeqRef.current = txs.length ? txs[txs.length - 1].seq : 0;
         setKpi(kpiRows);
@@ -208,5 +228,5 @@ export function useRealtime() {
     setAlerts((prev) => new Map(prev).set(updated.alert_id, updated));
   }, []);
 
-  return { transactions, alerts, status, kpi, buckets, connection, log, acknowledge, addLog };
+  return { transactions, alerts, status, kpi, buckets, corridors, connection, log, acknowledge, addLog };
 }

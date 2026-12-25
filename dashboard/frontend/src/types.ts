@@ -58,6 +58,7 @@ export interface ServerStatus {
     open_alerts: Record<Severity, number>;
     open_by_rule: Record<string, number>;
     total_alerts: number;
+    oldest_critical: string | null;
     quality: {
       rejets: { motif: string; n: number }[];
       retards: number;
@@ -99,6 +100,13 @@ export interface LogEntry {
   at: number;
   level: "info" | "warn" | "ok";
   text: string;
+}
+
+/** Destination des opérations récentes (corridor Sénégal → pays). */
+export interface Corridor {
+  to: string;
+  n: number;
+  volume: number;
 }
 
 /** Une seconde du graphique, datée par l'heure de l'opération. */

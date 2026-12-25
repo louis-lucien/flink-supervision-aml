@@ -110,6 +110,10 @@ async def fetch_stats(pool) -> dict:
             "LEFT JOIN traitement_alertes t USING (alert_id) WHERE t.alert_id IS NULL GROUP BY a.regle"
         )
         total_alerts = await conn.fetchval("SELECT count(*) FROM alertes")
+        oldest_critical = await conn.fetchval(
+            "SELECT min(a.detectee_le) FROM alertes a LEFT JOIN traitement_alertes t USING (alert_id) "
+            "WHERE t.alert_id IS NULL AND a.gravite = 'CRITIQUE'"
+        )
         rejets = await conn.fetch("SELECT motif, count(*) AS n FROM rejets GROUP BY motif ORDER BY n DESC")
         retards = await conn.fetchrow(
             "SELECT count(*) AS n, coalesce(max(retard_s), 0) AS max_s FROM evenements_en_retard"
@@ -131,6 +135,7 @@ async def fetch_stats(pool) -> dict:
         "open_alerts": open_alerts,
         "open_by_rule": {r["regle"]: r["n"] for r in open_by_rule},
         "total_alerts": total_alerts,
+        "oldest_critical": iso(oldest_critical),
         "quality": {
             "rejets": [{"motif": r["motif"], "n": r["n"]} for r in rejets],
             "retards": retards["n"],

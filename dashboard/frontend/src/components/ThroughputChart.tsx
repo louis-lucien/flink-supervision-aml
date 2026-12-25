@@ -1,26 +1,28 @@
-import { Area, AreaChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Area, Bar, CartesianGrid, ComposedChart, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { fmtTime } from "../format";
 import type { Bucket } from "../types";
 
-/** Opérations du flux propre par seconde (heure de l'opération) et opérations ayant déclenché une alerte Flink. */
+/** Opérations du flux propre par seconde (aire, axe de gauche) et opérations alertées par Flink
+ *  (barres rouges, axe de droite) : les alertes restent lisibles même quand elles sont rares. */
 export function ThroughputChart({ buckets }: { buckets: Bucket[] }) {
   return (
     <div className="chart">
-      <ResponsiveContainer width="100%" height={220}>
-        <AreaChart data={buckets} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+      <ResponsiveContainer width="100%" height={230}>
+        <ComposedChart data={buckets} margin={{ top: 8, right: 0, left: -16, bottom: 0 }}>
           <CartesianGrid stroke="var(--grid)" vertical={false} />
           <XAxis dataKey="t" tickFormatter={(t: number) => fmtTime(t * 1000)} minTickGap={60} stroke="var(--muted)" fontSize={11} />
-          <YAxis allowDecimals={false} stroke="var(--muted)" fontSize={11} />
+          <YAxis yAxisId="ops" allowDecimals={false} stroke="var(--muted)" fontSize={11} />
+          <YAxis yAxisId="alertes" orientation="right" allowDecimals={false} domain={[0, (max: number) => Math.max(3, max)]} stroke="var(--critique)" fontSize={11} width={24} />
           <Tooltip
             labelFormatter={(t) => fmtTime(Number(t) * 1000)}
-            contentStyle={{ background: "var(--panel-2)", border: "1px solid var(--border)", fontSize: 12 }}
+            contentStyle={{ background: "var(--panel)", border: "1px solid var(--border)", fontSize: 12 }}
           />
           <Legend wrapperStyle={{ fontSize: 12 }} />
-          <Area type="monotone" dataKey="operations" name="Opérations (flux propre)"
-            stroke="var(--accent)" fill="var(--accent)" fillOpacity={0.15} isAnimationActive={false} />
-          <Area type="monotone" dataKey="alertees" name="Opérations alertées par Flink"
-            stroke="var(--critique)" fill="var(--critique)" fillOpacity={0.6} isAnimationActive={false} />
-        </AreaChart>
+          <Area yAxisId="ops" type="monotone" dataKey="operations" name="Opérations / s (flux propre)"
+            stroke="var(--accent)" fill="var(--accent)" fillOpacity={0.12} strokeWidth={1.5} isAnimationActive={false} />
+          <Bar yAxisId="alertes" dataKey="alertees" name="Opérations alertées par Flink"
+            fill="var(--critique)" maxBarSize={5} isAnimationActive={false} />
+        </ComposedChart>
       </ResponsiveContainer>
     </div>
   );

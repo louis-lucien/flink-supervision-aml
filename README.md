@@ -114,12 +114,13 @@ Le tableau de bord **ne contient aucune règle métier** : toute la détection e
   - interroge l'API REST de Flink : état des jobs, checkpoints, reprise après panne ;
   - mesure le retard Kafka de chaque job ;
   - diffuse le tout en WebSocket.
-- **Frontend React** (`dashboard/frontend`) :
-  - un schéma du pipeline en direct (topic → job 1 → topic → job 2 → alertes), avec l'état de chaque étape ;
-  - les alertes, avec la technique Flink de chaque règle (fenêtre OVER, MATCH_RECOGNIZE, lookup Redis) et le délai de détection ;
-  - l'acquittement des alertes par un opérateur ;
-  - les graphiques du flux et des KPI calculés par Flink ;
-  - le panneau de qualité du flux et le délai de détection par règle.
+- **Frontend React** (`dashboard/frontend`), pensé pour le travail d'un analyste conformité :
+  - un **bandeau d'urgence** quand des alertes critiques attendent, avec l'ancienneté de la plus vieille ;
+  - le **pipeline en direct** (topic → job 1 → topic → job 2 → alertes), qui sert aussi de rangée d'indicateurs : état de chaque étape, chiffre clé, flux animé ;
+  - la **file des alertes**, fixée à droite et triée par gravité. Chaque alerte affiche la technique Flink de sa règle (fenêtre OVER, MATCH_RECOGNIZE, lookup Redis), son délai de détection et un bouton d'acquittement ;
+  - les graphiques du flux, et les alertes ouvertes par règle, colorées selon la gravité ;
+  - les **corridors de paiement** depuis le Sénégal, avec les pays sous vigilance ou à risque élevé ;
+  - les KPI par minute calculés par Flink, l'état des jobs, la qualité du flux et le délai de détection par règle.
 - **Acquittement** : il est rangé dans une table à part (`traitement_alertes`). Si Flink rejoue une alerte après une panne, l'acquittement n'est pas écrasé.
 - **Coupure réseau** : un bouton coupe la connexion temps réel pendant 15 s. À la reconnexion, le navigateur récupère les opérations manquées (numéro de séquence) et recharge les alertes.
 
