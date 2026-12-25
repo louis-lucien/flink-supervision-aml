@@ -41,6 +41,7 @@ Le flux est découpé en deux jobs, comme une architecture *bronze → propre*. 
 | Redis 7 | Référentiels interrogés à la volée : pays à risque, sanctions, profils KYC |
 | PostgreSQL 16 | Alertes, KPI, rejets, retards, doublons, vue de latence |
 | Connecteur Java `redis-lookup` | Connecteur Flink écrit pour ce projet (voir plus bas) |
+| Tableau de bord FastAPI + React | Affiche ce que Flink produit : alertes, état des jobs, qualité du flux (voir plus bas) |
 
 ---
 
@@ -101,6 +102,29 @@ WITH ('connector' = 'redis-lookup', 'host' = 'redis', 'key-prefix' = 'compte:',
 
 ---
 
+## Tableau de bord (FastAPI + React)
+
+![Tableau de bord](docs/tableau-de-bord.png)
+
+Le tableau de bord **ne contient aucune règle métier** : toute la détection est faite par Flink. Il se contente d'afficher ce que Flink produit.
+
+- **Backend FastAPI** (`dashboard/backend`) :
+  - écoute les topics `alertes` et `transactions-propres` en `read_committed`, sans groupe de consommateurs, donc sans gêner les jobs ;
+  - lit les tables PostgreSQL écrites par Flink : alertes, KPI, rejets, retards, doublons ;
+  - interroge l'API REST de Flink : état des jobs, checkpoints, reprise après panne ;
+  - mesure le retard Kafka de chaque job ;
+  - diffuse le tout en WebSocket.
+- **Frontend React** (`dashboard/frontend`) :
+  - un schéma du pipeline en direct (topic → job 1 → topic → job 2 → alertes), avec l'état de chaque étape ;
+  - les alertes, avec la technique Flink de chaque règle (fenêtre OVER, MATCH_RECOGNIZE, lookup Redis) et le délai de détection ;
+  - l'acquittement des alertes par un opérateur ;
+  - les graphiques du flux et des KPI calculés par Flink ;
+  - le panneau de qualité du flux et le délai de détection par règle.
+- **Acquittement** : il est rangé dans une table à part (`traitement_alertes`). Si Flink rejoue une alerte après une panne, l'acquittement n'est pas écrasé.
+- **Coupure réseau** : un bouton coupe la connexion temps réel pendant 15 s. À la reconnexion, le navigateur récupère les opérations manquées (numéro de séquence) et recharge les alertes.
+
+---
+
 ## Lancer le projet
 
 Prérequis : Docker Desktop, avec environ 4 Go de RAM disponibles.
@@ -109,6 +133,7 @@ Prérequis : Docker Desktop, avec environ 4 Go de RAM disponibles.
 docker compose up -d --build
 ```
 
+- **Tableau de bord : http://localhost:8090** (API et documentation OpenAPI : http://localhost:8002/docs).
 - Interface Flink : http://localhost:8081. Les deux jobs doivent être en `RUNNING`.
 - Les jobs sont soumis automatiquement par le service `sql-submit`, qui ne soumet jamais deux fois le même job.
 - Le simulateur envoie 8 opérations/s. Il injecte des défauts de flux et un scénario suspect toutes les 12 s.
@@ -121,7 +146,7 @@ docker compose exec postgres psql -U postgres -d supervision \
 docker compose exec postgres psql -U postgres -d supervision -c "SELECT * FROM latence_detection;"
 ```
 
-Ports exposés : Kafka 39092, Redis 6380, PostgreSQL 5434, Flink 8081.
+Ports exposés : tableau de bord 8090, API 8002, Flink 8081, Kafka 39092, Redis 6380, PostgreSQL 5434.
 
 ---
 
@@ -167,6 +192,8 @@ flink/             Image Flink, jobs SQL (01_ingestion.sql, 02_detection.sql), s
 producer/          Simulateur d'opérations (Python, aiokafka)
 postgres/          Schéma : alertes, KPI, rejets, retards, doublons, vue de latence
 redis/             Référentiels : pays à risque, listes de sanctions
+dashboard/         Tableau de bord : backend FastAPI et frontend React (Vite, Recharts)
+docs/              Capture d'écran
 tests/             Tests bout en bout, panne / exactly-once, performance
 ```
 

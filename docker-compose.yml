@@ -148,6 +148,30 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # Tableau de bord : FastAPI lit ce que Flink produit (topics Kafka, tables PostgreSQL, API REST Flink).
+  dashboard-api:
+    build: ./dashboard/backend
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/supervision
+      KAFKA_BOOTSTRAP: kafka:9092
+      FLINK_REST: http://jobmanager:8081
+    ports:
+      - "8002:8000"     # API REST + documentation OpenAPI sur /docs
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  dashboard:
+    build: ./dashboard/frontend
+    ports:
+      - "8090:80"       # tableau de bord React : http://localhost:8090
+    depends_on:
+      - dashboard-api
+    restart: unless-stopped
+
   # Tests de bout en bout : docker compose --profile test run --rm tests python e2e_check.py
   tests:
     build: ./tests

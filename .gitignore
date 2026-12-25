@@ -7,3 +7,5 @@ __pycache__/
 *.log
 DEMO.md
 .env
+node_modules/
+dist/
